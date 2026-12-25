@@ -20,7 +20,7 @@ export interface CandidateProfile {
 
 export interface JobPosting {
   id: string;
-  source: "remotive" | "arbeitnow" | "pasted" | "demo";
+  source: "remotive" | "arbeitnow" | "remoteok" | "jobicy" | "himalayas" | "pasted" | "demo";
   title: string;
   company: string;
   location: string;

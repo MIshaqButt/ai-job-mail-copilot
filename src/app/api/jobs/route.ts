@@ -124,7 +124,7 @@ async function fetchRemoteOk(now: number, maxDays: number): Promise<JobPosting[]
       const desc = stripHtml(item.description ?? "");
       return {
         id: `remoteok-${item.id}`,
-        source: "demo" as const,
+        source: "remoteok" as const,
         title: item.position ?? "Software Engineer",
         company: item.company ?? "Remote Company",
         location: item.location || "Remote",
@@ -173,7 +173,7 @@ async function fetchJobicy(now: number, maxDays: number): Promise<JobPosting[]> 
       const desc = stripHtml(item.jobDescription ?? "");
       return {
         id: `jobicy-${item.id}`,
-        source: "remotive" as const,
+        source: "jobicy" as const,
         title: item.jobTitle,
         company: item.companyName,
         location: item.jobGeo || "Remote",
@@ -202,7 +202,7 @@ async function fetchHimalayas(now: number, maxDays: number): Promise<JobPosting[
       const desc = stripHtml(item.description ?? "");
       return {
         id: `himalayas-${item.guid || idx}`,
-        source: "arbeitnow" as const,
+        source: "himalayas" as const,
         title: item.title,
         company: item.companyName,
         location:

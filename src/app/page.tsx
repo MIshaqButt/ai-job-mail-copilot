@@ -22,6 +22,47 @@ type Tab = "discover" | "paste" | "queue" | "tracker" | "profile";
 const STORAGE_KEY = "ai_job_mail_copilot_drafts_v1";
 const PROFILE_STORAGE_KEY = "ai_job_mail_copilot_profile_v1";
 
+const SOURCE_META: Record<
+  JobPosting["source"],
+  { label: string; icon: string; badgeClass: string }
+> = {
+  remotive: {
+    label: "Remotive",
+    icon: "🟢",
+    badgeClass: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+  },
+  arbeitnow: {
+    label: "Arbeitnow",
+    icon: "🔵",
+    badgeClass: "border-blue-500/30 bg-blue-500/10 text-blue-300",
+  },
+  remoteok: {
+    label: "RemoteOK",
+    icon: "🟠",
+    badgeClass: "border-orange-500/30 bg-orange-500/10 text-orange-300",
+  },
+  jobicy: {
+    label: "Jobicy",
+    icon: "🟣",
+    badgeClass: "border-violet-500/30 bg-violet-500/10 text-violet-300",
+  },
+  himalayas: {
+    label: "Himalayas",
+    icon: "🔷",
+    badgeClass: "border-cyan-500/30 bg-cyan-500/10 text-cyan-300",
+  },
+  pasted: {
+    label: "Pasted Post",
+    icon: "📋",
+    badgeClass: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+  },
+  demo: {
+    label: "Demo Feed",
+    icon: "✨",
+    badgeClass: "border-slate-500/30 bg-slate-500/10 text-slate-300",
+  },
+};
+
 const SAMPLE_PASTED_POST = `We are hiring a Senior Flutter & Full-Stack Engineer at FinScale Labs!
 Posted 3 days ago · Remote (Worldwide)
 Stack: Flutter, Dart, BLoC, Clean Architecture, NestJS, TypeScript, PostgreSQL, Firebase.
@@ -309,6 +350,12 @@ export default function CopilotPortal() {
                 <div className="flex min-w-0 flex-col gap-3 md:flex-row md:items-start md:justify-between">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${SOURCE_META[job.source].badgeClass}`}
+                      >
+                        <span aria-hidden="true">{SOURCE_META[job.source].icon}</span>
+                        {SOURCE_META[job.source].label}
+                      </span>
                       <h2 className="break-words text-base font-bold text-white sm:text-lg">
                         {job.title}
                       </h2>
