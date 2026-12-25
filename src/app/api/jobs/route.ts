@@ -138,6 +138,87 @@ async function fetchRemoteOk(now: number, maxDays: number): Promise<JobPosting[]
     .filter((j) => j.daysAgo <= maxDays && TITLE_KEYWORDS.test(j.title) && !EXCLUDE_TITLE.test(j.title));
 }
 
+interface JobicyJob {
+  id: number;
+  url: string;
+  jobTitle: string;
+  companyName: string;
+  jobGeo?: string;
+  pubDate: string;
+  jobDescription?: string;
+}
+
+interface HimalayasJob {
+  guid?: string;
+  title: string;
+  companyName: string;
+  locationRestrictions?: string[];
+  applicationLink?: string;
+  pubDate?: number;
+  description?: string;
+}
+
+async function fetchJobicy(now: number, maxDays: number): Promise<JobPosting[]> {
+  const res = await fetch("https://jobicy.com/api/v2/remote-jobs?count=25&tag=dev", {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(7_000),
+    next: { revalidate: 300 },
+  });
+  if (!res.ok) return [];
+  const data = (await res.json()) as { jobs?: JobicyJob[] };
+  return (data.jobs ?? [])
+    .map((item) => {
+      const ms = Date.parse(item.pubDate);
+      const daysAgo = Number.isFinite(ms) ? Math.max(0, Math.floor((now - ms) / 86_400_000)) : 99;
+      const desc = stripHtml(item.jobDescription ?? "");
+      return {
+        id: `jobicy-${item.id}`,
+        source: "remotive" as const,
+        title: item.jobTitle,
+        company: item.companyName,
+        location: item.jobGeo || "Remote",
+        url: item.url,
+        publishedAt: item.pubDate,
+        daysAgo,
+        email: extractEmails(desc)[0] ?? null,
+        description: desc.slice(0, 1400),
+      };
+    })
+    .filter((j) => j.daysAgo <= maxDays && TITLE_KEYWORDS.test(j.title) && !EXCLUDE_TITLE.test(j.title));
+}
+
+async function fetchHimalayas(now: number, maxDays: number): Promise<JobPosting[]> {
+  const res = await fetch("https://himalayas.app/jobs/api?limit=25", {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(7_000),
+    next: { revalidate: 300 },
+  });
+  if (!res.ok) return [];
+  const data = (await res.json()) as { jobs?: HimalayasJob[] };
+  return (data.jobs ?? [])
+    .map((item, idx) => {
+      const ms = (item.pubDate ?? 0) * 1000;
+      const daysAgo = ms > 0 ? Math.max(0, Math.floor((now - ms) / 86_400_000)) : 99;
+      const desc = stripHtml(item.description ?? "");
+      return {
+        id: `himalayas-${item.guid || idx}`,
+        source: "arbeitnow" as const,
+        title: item.title,
+        company: item.companyName,
+        location:
+          item.locationRestrictions && item.locationRestrictions.length > 0
+            ? `Remote (${item.locationRestrictions.slice(0, 2).join(", ")})`
+            : "Remote (Worldwide)",
+        url: item.applicationLink || "https://himalayas.app/jobs",
+        publishedAt: new Date(ms || now).toISOString(),
+        daysAgo,
+        email: extractEmails(desc)[0] ?? null,
+        description: desc.slice(0, 1400),
+      };
+    })
+    .filter((j) => j.daysAgo <= maxDays && TITLE_KEYWORDS.test(j.title) && !EXCLUDE_TITLE.test(j.title));
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const maxDays = Math.max(1, Math.min(30, Number(searchParams.get("days") ?? 7)));
@@ -147,23 +228,20 @@ export async function GET(request: Request) {
     fetchRemotive(now, maxDays),
     fetchArbeitnow(now, maxDays),
     fetchRemoteOk(now, maxDays),
+    fetchJobicy(now, maxDays),
+    fetchHimalayas(now, maxDays),
   ]);
 
   const combined: JobPosting[] = [];
   const activeSources: string[] = [];
+  const names = ["remotive", "arbeitnow", "remoteok", "jobicy", "himalayas"];
 
-  if (settled[0].status === "fulfilled" && settled[0].value.length > 0) {
-    combined.push(...settled[0].value);
-    activeSources.push("remotive");
-  }
-  if (settled[1].status === "fulfilled" && settled[1].value.length > 0) {
-    combined.push(...settled[1].value);
-    activeSources.push("arbeitnow");
-  }
-  if (settled[2].status === "fulfilled" && settled[2].value.length > 0) {
-    combined.push(...settled[2].value);
-    activeSources.push("remoteok");
-  }
+  settled.forEach((result, i) => {
+    if (result.status === "fulfilled" && result.value.length > 0) {
+      combined.push(...result.value);
+      activeSources.push(names[i]);
+    }
+  });
 
   // Deduplicate by company + title
   const seen = new Set<string>();

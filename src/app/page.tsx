@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   buildEmlFile,
+  buildGmailComposeUrl,
+  buildOutlookComposeUrl,
   CANDIDATE_PROFILE,
   DEMO_JOBS,
   draftApplicationEmail,
@@ -10,13 +12,15 @@ import {
   isWithinDays,
   parseHiringPost,
   scoreJobMatch,
+  type CandidateProfile,
   type EmailDraft,
   type JobPosting,
 } from "@/lib/copilot";
 
-type Tab = "discover" | "paste" | "queue" | "tracker";
+type Tab = "discover" | "paste" | "queue" | "tracker" | "profile";
 
 const STORAGE_KEY = "ai_job_mail_copilot_drafts_v1";
+const PROFILE_STORAGE_KEY = "ai_job_mail_copilot_profile_v1";
 
 const SAMPLE_PASTED_POST = `We are hiring a Senior Flutter & Full-Stack Engineer at FinScale Labs!
 Posted 3 days ago · Remote (Worldwide)
@@ -32,12 +36,20 @@ export default function CopilotPortal() {
   const [searchQuery, setSearchQuery] = useState("");
   const [pastedText, setPastedText] = useState(SAMPLE_PASTED_POST);
   const [drafts, setDrafts] = useState<EmailDraft[]>([]);
+  const [profile, setProfile] = useState<CandidateProfile>(CANDIDATE_PROFILE);
+  const [skillsInput, setSkillsInput] = useState(CANDIDATE_PROFILE.skills.join(", "));
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
       if (saved) setDrafts(JSON.parse(saved) as EmailDraft[]);
+      const savedProfile = window.localStorage.getItem(PROFILE_STORAGE_KEY);
+      if (savedProfile) {
+        const parsed = JSON.parse(savedProfile) as CandidateProfile;
+        setProfile(parsed);
+        setSkillsInput(parsed.skills.join(", "));
+      }
     } catch {
       // ignore storage errors
     }
@@ -51,6 +63,14 @@ export default function CopilotPortal() {
       // ignore storage errors
     }
   }, [drafts]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
+    } catch {
+      // ignore storage errors
+    }
+  }, [profile]);
 
   function notify(msg: string) {
     setToast(msg);
@@ -85,17 +105,17 @@ export default function CopilotPortal() {
           j.company.toLowerCase().includes(q) ||
           j.description.toLowerCase().includes(q),
       )
-      .map((job) => ({ job, match: scoreJobMatch(job) }))
+      .map((job) => ({ job, match: scoreJobMatch(job, profile) }))
       .sort((a, b) => b.match.score - a.match.score);
-  }, [jobs, maxDays, searchQuery]);
+  }, [jobs, maxDays, searchQuery, profile]);
 
   function queueDraftForJob(job: JobPosting) {
-    const match = scoreJobMatch(job);
+    const match = scoreJobMatch(job, profile);
     if (hasAlreadyAppliedToCompany(drafts, job.company, job.email)) {
       notify(`Skipped duplicate: already drafted/applied to ${job.company}`);
       return;
     }
-    const nextDraft = draftApplicationEmail(job, match);
+    const nextDraft = draftApplicationEmail(job, match, profile);
     setDrafts((prev) => [nextDraft, ...prev]);
     setTab("queue");
     notify(`Draft queued for ${job.company}`);
@@ -107,7 +127,7 @@ export default function CopilotPortal() {
     for (const { job, match } of visibleJobs) {
       if (match.score < 50 || batch.length >= 10) continue;
       if (hasAlreadyAppliedToCompany(working, job.company, job.email)) continue;
-      const next = draftApplicationEmail(job, match);
+      const next = draftApplicationEmail(job, match, profile);
       working.push(next);
       batch.push(next);
     }
@@ -183,8 +203,8 @@ export default function CopilotPortal() {
             AI Job Mail Copilot Portal
           </h1>
           <p className="mt-1 text-xs leading-relaxed text-slate-400 sm:text-sm">
-            Fresh jobs (≤ {maxDays} days) from public feeds + pasted hiring posts · Match scoring · Ready-to-send email drafts for{" "}
-            <span className="text-sky-300">{CANDIDATE_PROFILE.name}</span>
+            5 live job platforms (≤ {maxDays}d) + pasted posts · Multi-user profile · Zero duplicate companies · Active:{" "}
+            <span className="font-medium text-sky-300">{profile.name || "Your Profile"}</span>
           </p>
         </div>
 
@@ -217,8 +237,9 @@ export default function CopilotPortal() {
           [
             ["discover", `Fresh Jobs (≤ ${maxDays}d)`],
             ["paste", "Paste Hiring Post"],
-            ["queue", `Email Draft Queue (${queuedCount})`],
-            ["tracker", `Application Tracker (${drafts.length})`],
+            ["queue", `Email Queue (${queuedCount})`],
+            ["tracker", `Tracker (${drafts.length})`],
+            ["profile", "My Profile & Email"],
           ] as [Tab, string][]
         ).map(([key, label]) => (
           <button
@@ -416,7 +437,7 @@ export default function CopilotPortal() {
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex shrink-0 flex-wrap gap-2">
                     <button
                       onClick={() => {
                         void navigator.clipboard.writeText(`Subject: ${draft.subject}\n\n${draft.body}`);
@@ -427,16 +448,32 @@ export default function CopilotPortal() {
                       Copy
                     </button>
                     <a
+                      href={buildGmailComposeUrl(draft)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-lg bg-red-500/90 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-400"
+                    >
+                      Gmail ↗
+                    </a>
+                    <a
+                      href={buildOutlookComposeUrl(draft)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-lg bg-blue-500/90 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-400"
+                    >
+                      Outlook ↗
+                    </a>
+                    <a
                       href={draft.mailtoUrl}
                       className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-sky-400"
                     >
-                      Open Mail App ↗
+                      Mail App ↗
                     </a>
                     <button
                       onClick={() => downloadEml(draft)}
                       className="cursor-pointer rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/5"
                     >
-                      .eml Draft
+                      .eml
                     </button>
                     {draft.status !== "sent" && (
                       <button
@@ -513,6 +550,103 @@ export default function CopilotPortal() {
               </table>
             </div>
           )}
+        </section>
+      )}
+
+      {/* Tab 5: Multi-User Profile & Email Setup */}
+      {tab === "profile" && (
+        <section className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 sm:p-6">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-lg font-bold text-white">Your Profile &amp; Email Settings</h2>
+              <p className="mt-1 text-xs text-slate-400 sm:text-sm">
+                Stored privately in your own browser (`localStorage`) — anyone can enter their own
+                name, email, skills, and links to generate personalized job emails with Gmail, Outlook, or Apple Mail.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  const blank: CandidateProfile = {
+                    name: "",
+                    headline: "",
+                    email: "",
+                    phone: "",
+                    location: "Remote",
+                    portfolio: "",
+                    github: "",
+                    linkedin: "",
+                    skills: [],
+                    projects: [],
+                  };
+                  setProfile(blank);
+                  setSkillsInput("");
+                  notify("Loaded blank profile");
+                }}
+                className="cursor-pointer rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/5"
+              >
+                New Blank Profile
+              </button>
+              <button
+                onClick={() => {
+                  setProfile(CANDIDATE_PROFILE);
+                  setSkillsInput(CANDIDATE_PROFILE.skills.join(", "));
+                  notify("Restored starter profile");
+                }}
+                className="cursor-pointer rounded-lg border border-sky-400/30 bg-sky-500/10 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/20"
+              >
+                Reset Default
+              </button>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(
+              [
+                ["name", "Full Name", "e.g. Alex Rivera"],
+                ["email", "Your Email", "e.g. alex@example.com"],
+                ["phone", "Phone / WhatsApp", "e.g. +1 555 0100"],
+                ["location", "Location / Timezone", "e.g. Remote (Worldwide)"],
+                ["headline", "Headline / Role", "e.g. Senior Full-Stack Engineer"],
+                ["portfolio", "Portfolio Website", "https://yoursite.com"],
+                ["github", "GitHub URL", "https://github.com/username"],
+                ["linkedin", "LinkedIn URL", "https://linkedin.com/in/username"],
+              ] as [keyof CandidateProfile, string, string][]
+            ).map(([field, label, placeholder]) => (
+              <label key={field} className="block">
+                <span className="mb-1 block text-xs font-semibold text-slate-300">{label}</span>
+                <input
+                  value={String(profile[field] ?? "")}
+                  onChange={(e) => setProfile((p) => ({ ...p, [field]: e.target.value }))}
+                  placeholder={placeholder}
+                  className="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-600 focus:border-sky-400 focus:outline-none"
+                />
+              </label>
+            ))}
+          </div>
+
+          <label className="mt-4 block">
+            <span className="mb-1 block text-xs font-semibold text-slate-300">
+              Skills (comma-separated — used for whole-word job matching &amp; scoring)
+            </span>
+            <textarea
+              rows={3}
+              value={skillsInput}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setSkillsInput(raw);
+                setProfile((p) => ({
+                  ...p,
+                  skills: raw
+                    .split(",")
+                    .map((s) => s.trim().toLowerCase())
+                    .filter(Boolean),
+                }));
+              }}
+              placeholder="flutter, dart, react, next.js, nestjs, python, fastapi, docker"
+              className="w-full rounded-lg border border-white/10 bg-slate-950 p-3 font-mono text-xs text-white placeholder:text-slate-600 focus:border-sky-400 focus:outline-none sm:text-sm"
+            />
+          </label>
         </section>
       )}
     </main>

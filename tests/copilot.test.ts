@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildEmlFile,
+  buildGmailComposeUrl,
+  buildOutlookComposeUrl,
   draftApplicationEmail,
   estimateDaysAgo,
   extractEmails,
@@ -76,4 +78,27 @@ test("scoreJobMatch uses whole-word boundaries (no false ai/rag hits in unrelate
     description: "Manage campaigns and übertragen budgets for D2C brands.",
   });
   assert.deepEqual(unrelated.matchedSkills, []);
+});
+
+test("supports any custom user profile and generates Gmail/Outlook compose URLs", () => {
+  const customProfile = {
+    name: "Alex Rivera",
+    headline: "Senior Backend Engineer",
+    email: "alex@example.dev",
+    phone: "+1 555 0100",
+    location: "Remote",
+    portfolio: "https://alex.dev",
+    github: "https://github.com/alex",
+    linkedin: "https://linkedin.com/in/alex",
+    skills: ["python", "django", "postgresql"],
+    projects: [],
+  };
+  const job = parseHiringPost("Python Django Engineer at CloudCo\nEmail hr@cloudco.io");
+  const match = scoreJobMatch(job, customProfile);
+  const draft = draftApplicationEmail(job, match, customProfile);
+
+  assert.ok(draft.subject.includes("Alex Rivera"));
+  assert.ok(draft.body.includes("alex@example.dev"));
+  assert.ok(buildGmailComposeUrl(draft).startsWith("https://mail.google.com/mail/?"));
+  assert.ok(buildOutlookComposeUrl(draft).startsWith("https://outlook.live.com/mail/0/deeplink/compose?"));
 });

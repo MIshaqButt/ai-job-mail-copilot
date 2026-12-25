@@ -5,6 +5,19 @@ export interface CandidateProject {
   skills: string[];
 }
 
+export interface CandidateProfile {
+  name: string;
+  headline: string;
+  email: string;
+  phone: string;
+  location: string;
+  portfolio: string;
+  github: string;
+  linkedin: string;
+  skills: string[];
+  projects: CandidateProject[];
+}
+
 export interface JobPosting {
   id: string;
   source: "remotive" | "arbeitnow" | "pasted" | "demo";
@@ -211,10 +224,13 @@ function matchesWholeSkill(haystack: string, skill: string): boolean {
   return pattern.test(haystack);
 }
 
-export function scoreJobMatch(job: Pick<JobPosting, "title" | "description">): MatchResult {
+export function scoreJobMatch(
+  job: Pick<JobPosting, "title" | "description">,
+  profile: CandidateProfile = CANDIDATE_PROFILE,
+): MatchResult {
   const titleText = job.title.toLowerCase();
   const haystack = `${job.title} ${job.description}`.toLowerCase();
-  const matchedSkills = CANDIDATE_PROFILE.skills.filter((skill) =>
+  const matchedSkills = profile.skills.filter((skill) =>
     matchesWholeSkill(haystack, skill),
   );
 
@@ -234,11 +250,11 @@ export function scoreJobMatch(job: Pick<JobPosting, "title" | "description">): M
     (skill) => matchesWholeSkill(haystack, skill) && !matchedSkills.includes(skill),
   );
 
-  const titleBonus = CANDIDATE_PROFILE.skills.some((s) => matchesWholeSkill(titleText, s)) ? 12 : 0;
+  const titleBonus = profile.skills.some((s) => matchesWholeSkill(titleText, s)) ? 12 : 0;
   const rawScore = 36 + matchedSkills.length * 9 + titleBonus - missingSkills.length * 4;
   const score = Math.max(20, Math.min(99, rawScore));
 
-  const rankedProjects = [...CANDIDATE_PROFILE.projects]
+  const rankedProjects = [...profile.projects]
     .map((proj) => ({
       proj,
       hits: proj.skills.filter((s) => matchedSkills.includes(s)).length,
@@ -255,35 +271,66 @@ export function scoreJobMatch(job: Pick<JobPosting, "title" | "description">): M
   };
 }
 
-export function draftApplicationEmail(job: JobPosting, match: MatchResult): EmailDraft {
+export function buildGmailComposeUrl(draft: Pick<EmailDraft, "to" | "subject" | "body">): string {
+  const params = new URLSearchParams({
+    view: "cm",
+    fs: "1",
+    to: draft.to,
+    su: draft.subject,
+    body: draft.body,
+  });
+  return `https://mail.google.com/mail/?${params.toString()}`;
+}
+
+export function buildOutlookComposeUrl(draft: Pick<EmailDraft, "to" | "subject" | "body">): string {
+  const params = new URLSearchParams({
+    to: draft.to,
+    subject: draft.subject,
+    body: draft.body,
+  });
+  return `https://outlook.live.com/mail/0/deeplink/compose?${params.toString()}`;
+}
+
+export function draftApplicationEmail(
+  job: JobPosting,
+  match: MatchResult,
+  profile: CandidateProfile = CANDIDATE_PROFILE,
+): EmailDraft {
   const to = job.email ?? "";
   const skillList =
     match.matchedSkills.length > 0
       ? match.matchedSkills.slice(0, 5).map((s) => s.toUpperCase()).join(", ")
-      : "Flutter, Next.js, NestJS, Python & AI";
+      : profile.skills.slice(0, 5).join(", ") || "software engineering";
 
-  const projectLines = match.topProjects
-    .map((p) => `- ${p.title}: ${p.summary} (${p.url})`)
+  const projectLines =
+    match.topProjects.length > 0
+      ? match.topProjects.map((p) => `- ${p.title}: ${p.summary} (${p.url})`).join("\n")
+      : "- Available upon request / in my portfolio below.";
+
+  const links = [
+    profile.portfolio ? `Portfolio: ${profile.portfolio}` : "",
+    profile.github ? `GitHub: ${profile.github}` : "",
+    profile.linkedin ? `LinkedIn: ${profile.linkedin}` : "",
+  ]
+    .filter(Boolean)
     .join("\n");
 
-  const subject = `Application: ${job.title} — ${CANDIDATE_PROFILE.name} (39+ Shipped Apps)`;
+  const subject = `Application: ${job.title} — ${profile.name}`;
   const body = `Hi ${job.company} Hiring Team,
 
-I saw your recent posting for ${job.title} and wanted to apply directly. I'm a Senior Mobile & Full-Stack Engineer with 39+ production apps shipped to Google Play & the Apple App Store, specializing in ${skillList}.
+I saw your recent posting for ${job.title} and wanted to apply directly. I'm ${profile.name} (${profile.headline}), specializing in ${skillList}.
 
-A few relevant open-source projects from my portfolio:
+A few relevant projects from my work:
 ${projectLines}
 
-Full Portfolio (75 projects): ${CANDIDATE_PROFILE.portfolio}
-GitHub: ${CANDIDATE_PROFILE.github}
-LinkedIn: ${CANDIDATE_PROFILE.linkedin}
+${links}
 
-I'd love to share my CV and discuss how I can help your team ship faster with reliable architecture.
+I'd love to share my CV and discuss how I can contribute to your team.
 
 Best regards,
-${CANDIDATE_PROFILE.name}
-${CANDIDATE_PROFILE.email} | ${CANDIDATE_PROFILE.phone}
-${CANDIDATE_PROFILE.location}`;
+${profile.name}
+${[profile.email, profile.phone].filter(Boolean).join(" | ")}
+${profile.location}`;
 
   const mailtoUrl = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
