@@ -219,6 +219,83 @@ async function fetchHimalayas(now: number, maxDays: number): Promise<JobPosting[
     .filter((j) => j.daysAgo <= maxDays && TITLE_KEYWORDS.test(j.title) && !EXCLUDE_TITLE.test(j.title));
 }
 
+async function fetchWeWorkRemotely(now: number, maxDays: number): Promise<JobPosting[]> {
+  const res = await fetch("https://weworkremotely.com/categories/remote-programming-jobs.rss", {
+    headers: { Accept: "application/rss+xml, application/xml, text/xml" },
+    signal: AbortSignal.timeout(7_000),
+    next: { revalidate: 300 },
+  });
+  if (!res.ok) return [];
+  const xml = await res.text();
+  const items = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
+  const pickTag = (block: string, tag: string) => {
+    const match = new RegExp(`<${tag}>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?<\\/${tag}>`, "i").exec(block);
+    return match ? match[1].trim() : "";
+  };
+
+  return items
+    .map((block, idx) => {
+      const fullTitle = pickTag(block, "title");
+      const [companyPart, ...roleParts] = fullTitle.split(":");
+      const company = roleParts.length > 0 ? companyPart.trim() : "Remote Team";
+      const title = roleParts.length > 0 ? roleParts.join(":").trim() : fullTitle;
+      const pubDate = pickTag(block, "pubDate");
+      const ms = Date.parse(pubDate);
+      const daysAgo = Number.isFinite(ms) ? Math.max(0, Math.floor((now - ms) / 86_400_000)) : 99;
+      const desc = stripHtml(pickTag(block, "description"));
+      return {
+        id: `wwr-${idx}-${title.slice(0, 12).replace(/[^a-z0-9]/gi, "")}`,
+        source: "weworkremotely" as const,
+        title,
+        company,
+        location: "Remote",
+        url: pickTag(block, "link"),
+        publishedAt: pubDate || new Date(now).toISOString(),
+        daysAgo,
+        email: extractEmails(desc)[0] ?? null,
+        description: desc.slice(0, 1400),
+      };
+    })
+    .filter((j) => j.daysAgo <= maxDays && TITLE_KEYWORDS.test(j.title) && !EXCLUDE_TITLE.test(j.title));
+}
+
+async function fetchHackerNewsHiring(now: number, maxDays: number): Promise<JobPosting[]> {
+  const minEpoch = Math.floor((now - maxDays * 86_400_000) / 1000);
+  const res = await fetch(
+    `https://hn.algolia.com/api/v1/search_by_date?tags=comment&query=hiring%20engineer&numericFilters=created_at_i>${minEpoch}&hitsPerPage=20`,
+    {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(7_000),
+      next: { revalidate: 300 },
+    },
+  );
+  if (!res.ok) return [];
+  const data = (await res.json()) as {
+    hits?: Array<{ objectID: string; comment_text?: string; created_at?: string; story_id?: number }>;
+  };
+  return (data.hits ?? [])
+    .map((hit) => {
+      const desc = stripHtml(hit.comment_text ?? "");
+      const email = extractEmails(desc)[0] ?? null;
+      const ms = hit.created_at ? Date.parse(hit.created_at) : now;
+      const daysAgo = Math.max(0, Math.floor((now - ms) / 86_400_000));
+      const firstChunk = desc.split("|")[0]?.trim() || "Hiring Software Engineer";
+      return {
+        id: `hn-${hit.objectID}`,
+        source: "hackernews" as const,
+        title: firstChunk.slice(0, 80),
+        company: "HN Startup",
+        location: /remote/i.test(desc) ? "Remote" : "Startup / Hybrid",
+        url: `https://news.ycombinator.com/item?id=${hit.objectID}`,
+        publishedAt: hit.created_at || new Date(now).toISOString(),
+        daysAgo,
+        email,
+        description: desc.slice(0, 1400),
+      };
+    })
+    .filter((j) => j.email !== null && j.daysAgo <= maxDays);
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const maxDays = Math.max(1, Math.min(30, Number(searchParams.get("days") ?? 7)));
@@ -230,11 +307,21 @@ export async function GET(request: Request) {
     fetchRemoteOk(now, maxDays),
     fetchJobicy(now, maxDays),
     fetchHimalayas(now, maxDays),
+    fetchWeWorkRemotely(now, maxDays),
+    fetchHackerNewsHiring(now, maxDays),
   ]);
 
   const combined: JobPosting[] = [];
   const activeSources: string[] = [];
-  const names = ["remotive", "arbeitnow", "remoteok", "jobicy", "himalayas"];
+  const names = [
+    "remotive",
+    "arbeitnow",
+    "remoteok",
+    "jobicy",
+    "himalayas",
+    "weworkremotely",
+    "hackernews",
+  ];
 
   settled.forEach((result, i) => {
     if (result.status === "fulfilled" && result.value.length > 0) {

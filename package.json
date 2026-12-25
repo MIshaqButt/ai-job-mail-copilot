@@ -4,9 +4,9 @@
   "private": true,
   "description": "Compliant AI Job Discovery (last 7 days via public APIs + pasted posts) & Email-Application Copilot Portal with ATS match scoring, project matching, .eml draft export, and local application tracker.",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
+    "dev": "node init && next dev",
+    "build": "node init && next build",
+    "start": "node init && next start",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.ts"
   },

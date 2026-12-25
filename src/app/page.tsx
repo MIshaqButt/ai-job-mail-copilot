@@ -16,8 +16,9 @@ import {
   type EmailDraft,
   type JobPosting,
 } from "@/lib/copilot";
+import { ALL_JOB_PLATFORMS, PLATFORM_CATEGORIES } from "@/lib/platforms";
 
-type Tab = "discover" | "paste" | "queue" | "tracker" | "profile";
+type Tab = "discover" | "platforms" | "paste" | "queue" | "tracker" | "profile";
 
 const STORAGE_KEY = "ai_job_mail_copilot_drafts_v1";
 const PROFILE_STORAGE_KEY = "ai_job_mail_copilot_profile_v1";
@@ -50,6 +51,16 @@ const SOURCE_META: Record<
     label: "Himalayas",
     icon: "🔷",
     badgeClass: "border-cyan-500/30 bg-cyan-500/10 text-cyan-300",
+  },
+  weworkremotely: {
+    label: "We Work Remotely",
+    icon: "🔴",
+    badgeClass: "border-rose-500/30 bg-rose-500/10 text-rose-300",
+  },
+  hackernews: {
+    label: "HN Who is Hiring",
+    icon: "🟨",
+    badgeClass: "border-yellow-500/30 bg-yellow-500/10 text-yellow-300",
   },
   pasted: {
     label: "Pasted Post",
@@ -244,7 +255,7 @@ export default function CopilotPortal() {
             AI Job Mail Copilot Portal
           </h1>
           <p className="mt-1 text-xs leading-relaxed text-slate-400 sm:text-sm">
-            5 live job platforms (≤ {maxDays}d) + pasted posts · Multi-user profile · Zero duplicate companies · Active:{" "}
+            7 live API/RSS feeds + 50-platform hub (≤ {maxDays}d) · Multi-user profile · Zero duplicate companies · Active:{" "}
             <span className="font-medium text-sky-300">{profile.name || "Your Profile"}</span>
           </p>
         </div>
@@ -277,6 +288,7 @@ export default function CopilotPortal() {
         {(
           [
             ["discover", `Fresh Jobs (≤ ${maxDays}d)`],
+            ["platforms", `All 50 Platforms`],
             ["paste", "Paste Hiring Post"],
             ["queue", `Email Queue (${queuedCount})`],
             ["tracker", `Tracker (${drafts.length})`],
@@ -422,7 +434,74 @@ export default function CopilotPortal() {
         </section>
       )}
 
-      {/* Tab 2: Paste Hiring Post */}
+      {/* Tab 2: All 50 Job Platforms Directory */}
+      {tab === "platforms" && (
+        <section className="space-y-6">
+          <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-4 sm:p-5">
+            <h2 className="text-lg font-bold text-white">All 50 Job Platforms Hub</h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-400 sm:text-sm">
+              <span className="font-semibold text-emerald-300">7 Live Auto-Fetch APIs/RSS</span>{" "}
+              (Remotive, Arbeitnow, RemoteOK, Jobicy, Himalayas, We Work Remotely, Hacker News Who is Hiring)
+              pull jobs automatically into <strong>Fresh Jobs</strong>. The other 43 platforms restrict automated
+              scraping in their Terms of Service — launch any of them in 1 click, then drop any post with an email into{" "}
+              <button
+                onClick={() => setTab("paste")}
+                className="cursor-pointer font-semibold text-sky-300 underline hover:text-sky-200"
+              >
+                Paste Hiring Post
+              </button>{" "}
+              for instant drafting.
+            </p>
+          </div>
+
+          {PLATFORM_CATEGORIES.map((category) => {
+            const list = ALL_JOB_PLATFORMS.filter((p) => p.category === category);
+            return (
+              <div key={category} className="space-y-3">
+                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-300">
+                  {category} ({list.length})
+                </h3>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {list.map((platform) => (
+                    <a
+                      key={platform.id}
+                      href={platform.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-white/10 bg-slate-900/60 p-4 transition hover:border-sky-500/40 hover:bg-slate-800/70"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-bold text-white">
+                            <span aria-hidden="true" className="mr-1.5">
+                              {platform.icon}
+                            </span>
+                            {platform.name}
+                          </span>
+                          {platform.mode === "live-api" ? (
+                            <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                              LIVE API
+                            </span>
+                          ) : (
+                            <span className="shrink-0 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
+                              OPEN ↗
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1.5 line-clamp-2 text-xs text-slate-400">
+                          {platform.description}
+                        </p>
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      )}
+
+      {/* Tab 3: Paste Hiring Post */}
       {tab === "paste" && (
         <section className="rounded-2xl border border-white/10 bg-slate-900/60 p-6">
           <h2 className="text-lg font-bold text-white">
