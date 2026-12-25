@@ -1,0 +1,26 @@
+{
+  "name": "ai-job-mail-copilot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Compliant AI Job Discovery (last 7 days via public APIs + pasted posts) & Email-Application Copilot Portal with ATS match scoring, project matching, .eml draft export, and local application tracker.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "next": "15.2.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.3"
+  }
+}

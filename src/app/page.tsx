@@ -1,0 +1,486 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  buildEmlFile,
+  CANDIDATE_PROFILE,
+  DEMO_JOBS,
+  draftApplicationEmail,
+  hasAlreadyApplied,
+  isWithinDays,
+  parseHiringPost,
+  scoreJobMatch,
+  type EmailDraft,
+  type JobPosting,
+} from "@/lib/copilot";
+
+type Tab = "discover" | "paste" | "queue" | "tracker";
+
+const STORAGE_KEY = "ai_job_mail_copilot_drafts_v1";
+
+const SAMPLE_PASTED_POST = `We are hiring a Senior Flutter & Full-Stack Engineer at FinScale Labs!
+Posted 3 days ago · Remote (Worldwide)
+Stack: Flutter, Dart, BLoC, Clean Architecture, NestJS, TypeScript, PostgreSQL, Firebase.
+Please send your CV and GitHub/Portfolio directly to hiring@finscale.example with the role title in the subject.`;
+
+export default function CopilotPortal() {
+  const [tab, setTab] = useState<Tab>("discover");
+  const [jobs, setJobs] = useState<JobPosting[]>(DEMO_JOBS);
+  const [feedSource, setFeedSource] = useState<string>("demo");
+  const [loading, setLoading] = useState(false);
+  const [maxDays, setMaxDays] = useState(7);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [pastedText, setPastedText] = useState(SAMPLE_PASTED_POST);
+  const [drafts, setDrafts] = useState<EmailDraft[]>([]);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved) setDrafts(JSON.parse(saved) as EmailDraft[]);
+    } catch {
+      // ignore storage errors
+    }
+    void refreshJobs(7);
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(drafts));
+    } catch {
+      // ignore storage errors
+    }
+  }, [drafts]);
+
+  function notify(msg: string) {
+    setToast(msg);
+    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2800);
+  }
+
+  async function refreshJobs(days: number) {
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/jobs?days=${days}`);
+      const data = (await res.json()) as { source: string; jobs: JobPosting[] };
+      if (Array.isArray(data.jobs)) {
+        setJobs(data.jobs);
+        setFeedSource(data.source);
+      }
+    } catch {
+      setJobs(DEMO_JOBS);
+      setFeedSource("demo");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const visibleJobs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return jobs
+      .filter((j) => isWithinDays(j.daysAgo, maxDays))
+      .filter(
+        (j) =>
+          !q ||
+          j.title.toLowerCase().includes(q) ||
+          j.company.toLowerCase().includes(q) ||
+          j.description.toLowerCase().includes(q),
+      )
+      .map((job) => ({ job, match: scoreJobMatch(job) }))
+      .sort((a, b) => b.match.score - a.match.score);
+  }, [jobs, maxDays, searchQuery]);
+
+  function queueDraftForJob(job: JobPosting) {
+    const match = scoreJobMatch(job);
+    if (hasAlreadyApplied(drafts, job.email)) {
+      notify(`Already applied to ${job.email} — skipped duplicate!`);
+      return;
+    }
+    const nextDraft = draftApplicationEmail(job, match);
+    setDrafts((prev) => {
+      const exists = prev.some((d) => d.jobId === job.id);
+      return exists ? prev : [nextDraft, ...prev];
+    });
+    setTab("queue");
+    notify(`Draft queued for ${job.company}`);
+  }
+
+  function handleParseAndDraft() {
+    if (!pastedText.trim()) return;
+    const parsed = parseHiringPost(pastedText, drafts.length + 1);
+    if (!isWithinDays(parsed.daysAgo, maxDays)) {
+      notify(`Post appears ${parsed.daysAgo} days old (outside ${maxDays}-day filter), queued anyway.`);
+    }
+    queueDraftForJob(parsed);
+  }
+
+  function updateDraftStatus(id: string, status: EmailDraft["status"]) {
+    setDrafts((prev) =>
+      prev.map((d) =>
+        d.id === id
+          ? { ...d, status, sentAt: status === "sent" ? new Date().toISOString() : d.sentAt }
+          : d,
+      ),
+    );
+    notify(`Marked as ${status}`);
+  }
+
+  function downloadEml(draft: EmailDraft) {
+    const blob = new Blob([buildEmlFile(draft)], { type: "message/rfc822;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${draft.company.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-application.eml`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify("Downloaded .eml draft");
+  }
+
+  function exportTrackerCsv() {
+    const header = "Company,Role,Email,MatchScore,Status,CreatedAt,SentAt";
+    const rows = drafts.map((d) =>
+      [d.company, d.title, d.to, d.score, d.status, d.createdAt, d.sentAt ?? ""]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .join(","),
+    );
+    const blob = new Blob([[header, ...rows].join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "job-applications-tracker.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+    notify("Exported tracker CSV");
+  }
+
+  const queuedCount = drafts.filter((d) => d.status === "queued").length;
+  const sentCount = drafts.filter((d) => d.status === "sent").length;
+
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      {/* Header */}
+      <header className="mb-8 flex flex-col gap-4 rounded-2xl border border-white/10 bg-slate-900/70 p-6 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300">
+            100% ToS-Safe · Human-in-the-Loop · Zero Scraping
+          </div>
+          <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            AI Job Mail Copilot Portal
+          </h1>
+          <p className="mt-1 text-sm text-slate-400">
+            Fresh jobs (≤ {maxDays} days) from public feeds + pasted hiring posts · Match scoring · Ready-to-send email drafts for{" "}
+            <span className="text-sky-300">{CANDIDATE_PROFILE.name}</span>
+          </p>
+        </div>
+
+        <div className="flex gap-3 text-center">
+          <div className="rounded-xl border border-white/10 bg-slate-950/60 px-4 py-2">
+            <div className="text-xl font-bold text-white">{visibleJobs.length}</div>
+            <div className="text-[11px] text-slate-400">Fresh Jobs</div>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-slate-950/60 px-4 py-2">
+            <div className="text-xl font-bold text-amber-300">{queuedCount}</div>
+            <div className="text-[11px] text-slate-400">Queued</div>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-slate-950/60 px-4 py-2">
+            <div className="text-xl font-bold text-emerald-300">{sentCount}</div>
+            <div className="text-[11px] text-slate-400">Sent</div>
+          </div>
+        </div>
+      </header>
+
+      {/* Toast */}
+      {toast && (
+        <div className="fixed right-5 bottom-5 z-50 rounded-xl border border-sky-400/40 bg-slate-900 px-4 py-2.5 text-sm font-medium text-sky-200 shadow-xl">
+          {toast}
+        </div>
+      )}
+
+      {/* Navigation Tabs */}
+      <nav className="mb-6 flex flex-wrap gap-2">
+        {(
+          [
+            ["discover", `Fresh Jobs (≤ ${maxDays}d)`],
+            ["paste", "Paste Hiring Post"],
+            ["queue", `Email Draft Queue (${queuedCount})`],
+            ["tracker", `Application Tracker (${drafts.length})`],
+          ] as [Tab, string][]
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => setTab(key)}
+            className={`cursor-pointer rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              tab === key
+                ? "bg-sky-500 text-slate-950 shadow-lg shadow-sky-500/20"
+                : "border border-white/10 bg-slate-900/60 text-slate-300 hover:bg-slate-800"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {/* Tab 1: Discover Fresh Jobs */}
+      {tab === "discover" && (
+        <section className="space-y-4">
+          <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-slate-900/50 p-4 sm:flex-row sm:items-center">
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter by role, company, or skill (e.g. Flutter, NestJS, Python)..."
+              className="flex-1 rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+            />
+            <select
+              value={maxDays}
+              onChange={(e) => {
+                const d = Number(e.target.value);
+                setMaxDays(d);
+                void refreshJobs(d);
+              }}
+              className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-white"
+            >
+              <option value={1}>Last 24 hours</option>
+              <option value={3}>Last 3 days</option>
+              <option value={7}>Last 7 days (1 week)</option>
+              <option value={14}>Last 14 days</option>
+            </select>
+            <button
+              onClick={() => void refreshJobs(maxDays)}
+              disabled={loading}
+              className="cursor-pointer rounded-lg border border-sky-400/40 bg-sky-500/15 px-4 py-2 text-sm font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
+            >
+              {loading ? "Refreshing..." : "Refresh Feed"}
+            </button>
+            <span className="text-xs text-slate-400">
+              Source: <strong className="text-slate-200">{feedSource}</strong>
+            </span>
+          </div>
+
+          <div className="grid gap-4">
+            {visibleJobs.map(({ job, match }) => (
+              <article
+                key={job.id}
+                className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 transition hover:border-sky-500/35"
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-lg font-bold text-white">{job.title}</h2>
+                      <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
+                        {match.score}% match
+                      </span>
+                      <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-slate-300">
+                        {job.daysAgo === 0 ? "Today" : `${job.daysAgo}d ago`}
+                      </span>
+                      {job.email && (
+                        <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-mono text-sky-300">
+                          {job.email}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-sm text-slate-400">
+                      {job.company} · {job.location}
+                    </p>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => queueDraftForJob(job)}
+                      className="cursor-pointer rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-sky-400"
+                    >
+                      Draft Email
+                    </button>
+                    {job.url && (
+                      <a
+                        href={job.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-lg border border-white/15 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/5"
+                      >
+                        Open Post ↗
+                      </a>
+                    )}
+                  </div>
+                </div>
+
+                <p className="mt-3 line-clamp-2 text-sm text-slate-300">{job.description}</p>
+
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {match.matchedSkills.slice(0, 8).map((skill) => (
+                    <span
+                      key={skill}
+                      className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-300"
+                    >
+                      {skill}
+                    </span>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Tab 2: Paste Hiring Post */}
+      {tab === "paste" && (
+        <section className="rounded-2xl border border-white/10 bg-slate-900/60 p-6">
+          <h2 className="text-lg font-bold text-white">
+            Paste Any LinkedIn, Glassdoor, or Indeed Hiring Post
+          </h2>
+          <p className="mt-1 text-sm text-slate-400">
+            Automatically extracts the recruiter email, post age (7-day check), matching skills, top 3
+            portfolio projects, and builds a tailored email draft — zero scraping, zero account risk.
+          </p>
+          <textarea
+            value={pastedText}
+            onChange={(e) => setPastedText(e.target.value)}
+            rows={9}
+            className="mt-4 w-full rounded-xl border border-white/10 bg-slate-950 p-4 font-mono text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
+          />
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button
+              onClick={handleParseAndDraft}
+              className="cursor-pointer rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-sky-400"
+            >
+              Extract Email &amp; Generate Draft
+            </button>
+            <button
+              onClick={() => setPastedText("")}
+              className="cursor-pointer rounded-xl border border-white/15 px-4 py-2.5 text-sm text-slate-300 hover:bg-white/5"
+            >
+              Clear
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* Tab 3: Email Draft Queue */}
+      {tab === "queue" && (
+        <section className="space-y-4">
+          {drafts.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-sm text-slate-400">
+              No email drafts queued yet. Click <strong>Draft Email</strong> on a job or paste a hiring post.
+            </div>
+          ) : (
+            drafts.map((draft) => (
+              <article
+                key={draft.id}
+                className="rounded-2xl border border-white/10 bg-slate-900/60 p-5"
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-bold text-white">{draft.subject}</h3>
+                      <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
+                        {draft.score}% match
+                      </span>
+                      <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs capitalize text-slate-300">
+                        {draft.status}
+                      </span>
+                    </div>
+                    <p className="mt-1 font-mono text-xs text-sky-300">
+                      To: {draft.to || "(add recruiter email in your mail client)"}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => {
+                        void navigator.clipboard.writeText(`Subject: ${draft.subject}\n\n${draft.body}`);
+                        notify("Copied email draft");
+                      }}
+                      className="cursor-pointer rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/5"
+                    >
+                      Copy
+                    </button>
+                    <a
+                      href={draft.mailtoUrl}
+                      className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-sky-400"
+                    >
+                      Open Mail App ↗
+                    </a>
+                    <button
+                      onClick={() => downloadEml(draft)}
+                      className="cursor-pointer rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/5"
+                    >
+                      .eml Draft
+                    </button>
+                    {draft.status !== "sent" && (
+                      <button
+                        onClick={() => updateDraftStatus(draft.id, "sent")}
+                        className="cursor-pointer rounded-lg bg-emerald-500/20 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/30"
+                      >
+                        Mark Sent
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <pre className="mt-4 max-h-60 overflow-auto whitespace-pre-wrap rounded-xl border border-white/10 bg-slate-950 p-4 font-sans text-xs leading-relaxed text-slate-300">
+                  {draft.body}
+                </pre>
+              </article>
+            ))
+          )}
+        </section>
+      )}
+
+      {/* Tab 4: Application Tracker */}
+      {tab === "tracker" && (
+        <section className="rounded-2xl border border-white/10 bg-slate-900/60 p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-lg font-bold text-white">Local Application Tracker</h2>
+            <button
+              onClick={exportTrackerCsv}
+              disabled={drafts.length === 0}
+              className="cursor-pointer rounded-lg border border-white/15 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/5 disabled:opacity-40"
+            >
+              Export CSV
+            </button>
+          </div>
+          {drafts.length === 0 ? (
+            <p className="text-sm text-slate-400">No applications tracked yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-white/10 text-xs uppercase text-slate-400">
+                  <tr>
+                    <th className="py-2 pr-3">Company</th>
+                    <th className="py-2 pr-3">Role</th>
+                    <th className="py-2 pr-3">Email</th>
+                    <th className="py-2 pr-3">Match</th>
+                    <th className="py-2">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {drafts.map((d) => (
+                    <tr key={d.id}>
+                      <td className="py-3 pr-3 font-medium text-white">{d.company}</td>
+                      <td className="py-3 pr-3 text-slate-300">{d.title}</td>
+                      <td className="py-3 pr-3 font-mono text-xs text-sky-300">{d.to || "—"}</td>
+                      <td className="py-3 pr-3 text-emerald-300">{d.score}%</td>
+                      <td className="py-3">
+                        <select
+                          value={d.status}
+                          onChange={(e) =>
+                            updateDraftStatus(d.id, e.target.value as EmailDraft["status"])
+                          }
+                          className="rounded-md border border-white/10 bg-slate-950 px-2 py-1 text-xs text-white"
+                        >
+                          <option value="queued">Queued</option>
+                          <option value="sent">Sent</option>
+                          <option value="replied">Replied</option>
+                          <option value="interview">Interview</option>
+                          <option value="skipped">Skipped</option>
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+    </main>
+  );
+}
