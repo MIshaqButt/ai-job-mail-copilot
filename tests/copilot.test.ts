@@ -6,7 +6,9 @@ import {
   estimateDaysAgo,
   extractEmails,
   hasAlreadyApplied,
+  hasAlreadyAppliedToCompany,
   isWithinDays,
+  normalizeCompanyName,
   parseHiringPost,
   scoreJobMatch,
 } from "../src/lib/copilot.ts";
@@ -52,4 +54,18 @@ test("draftApplicationEmail builds mailto + .eml and guards duplicates", () => {
   assert.equal(hasAlreadyApplied([draft], "jobs@acme.dev"), false);
   draft.status = "sent";
   assert.equal(hasAlreadyApplied([draft], "jobs@acme.dev"), true);
+});
+
+test("hasAlreadyAppliedToCompany blocks duplicate company even with different email", () => {
+  assert.equal(normalizeCompanyName("NovaPay Labs Inc."), "novapay");
+  const job = parseHiringPost("Senior Flutter Dev at NovaPay Labs\nEmail hr@novapay.io");
+  const draft = draftApplicationEmail(job, scoreJobMatch(job));
+
+  // Same company normalized name ("NovaPay" vs "NovaPay Labs Inc.") with a DIFFERENT email
+  assert.equal(hasAlreadyAppliedToCompany([draft], "NovaPay Ltd.", "careers@novapay.io"), true);
+  // Different company & email is allowed
+  assert.equal(hasAlreadyAppliedToCompany([draft], "OtherCo", "careers@otherco.io"), false);
+  // Skipped drafts don't block future re-evaluation
+  draft.status = "skipped";
+  assert.equal(hasAlreadyAppliedToCompany([draft], "NovaPay Ltd.", "careers@novapay.io"), false);
 });

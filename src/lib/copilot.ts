@@ -278,6 +278,14 @@ ${CANDIDATE_PROFILE.location}`;
   };
 }
 
+export function normalizeCompanyName(company: string): string {
+  return company
+    .toLowerCase()
+    .replace(/\b(inc|llc|ltd|limited|corp|corporation|pvt|co|technologies|technology|labs|studio|group)\b\.?/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
 export function hasAlreadyApplied(drafts: EmailDraft[], email: string | null): boolean {
   if (!email) return false;
   const target = email.trim().toLowerCase();
@@ -286,6 +294,31 @@ export function hasAlreadyApplied(drafts: EmailDraft[], email: string | null): b
       d.to.trim().toLowerCase() === target &&
       (d.status === "sent" || d.status === "replied" || d.status === "interview"),
   );
+}
+
+/**
+ * Prevents applying to (or double-drafting) the same company twice,
+ * matching by normalized company name OR recruiter email.
+ */
+export function hasAlreadyAppliedToCompany(
+  drafts: EmailDraft[],
+  company: string,
+  email: string | null = null,
+): boolean {
+  const normTarget = normalizeCompanyName(company);
+  const emailTarget = email?.trim().toLowerCase() ?? "";
+
+  return drafts.some((d) => {
+    if (d.status === "skipped") return false;
+    const sameEmail = emailTarget.length > 0 && d.to.trim().toLowerCase() === emailTarget;
+    const normDraft = normalizeCompanyName(d.company);
+    const sameCompany =
+      normTarget.length > 1 &&
+      normDraft.length > 1 &&
+      normTarget !== "direct hiring team" &&
+      normDraft === normTarget;
+    return sameEmail || sameCompany;
+  });
 }
 
 export function buildEmlFile(draft: EmailDraft): string {

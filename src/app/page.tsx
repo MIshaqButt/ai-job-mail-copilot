@@ -6,7 +6,7 @@ import {
   CANDIDATE_PROFILE,
   DEMO_JOBS,
   draftApplicationEmail,
-  hasAlreadyApplied,
+  hasAlreadyAppliedToCompany,
   isWithinDays,
   parseHiringPost,
   scoreJobMatch,
@@ -91,34 +91,33 @@ export default function CopilotPortal() {
 
   function queueDraftForJob(job: JobPosting) {
     const match = scoreJobMatch(job);
-    if (hasAlreadyApplied(drafts, job.email)) {
-      notify(`Already applied to ${job.email} — skipped duplicate!`);
+    if (hasAlreadyAppliedToCompany(drafts, job.company, job.email)) {
+      notify(`Skipped duplicate: already drafted/applied to ${job.company}`);
       return;
     }
     const nextDraft = draftApplicationEmail(job, match);
-    setDrafts((prev) => {
-      const exists = prev.some((d) => d.jobId === job.id);
-      return exists ? prev : [nextDraft, ...prev];
-    });
+    setDrafts((prev) => [nextDraft, ...prev]);
     setTab("queue");
     notify(`Draft queued for ${job.company}`);
   }
 
   function autoDraftTopMatches() {
-    const candidates = visibleJobs.filter(
-      ({ job, match }) =>
-        match.score >= 50 &&
-        !drafts.some((d) => d.jobId === job.id) &&
-        !hasAlreadyApplied(drafts, job.email),
-    );
-    if (candidates.length === 0) {
-      notify("No new un-drafted jobs matched ≥ 50%");
+    const working = [...drafts];
+    const batch: EmailDraft[] = [];
+    for (const { job, match } of visibleJobs) {
+      if (match.score < 50 || batch.length >= 10) continue;
+      if (hasAlreadyAppliedToCompany(working, job.company, job.email)) continue;
+      const next = draftApplicationEmail(job, match);
+      working.push(next);
+      batch.push(next);
+    }
+    if (batch.length === 0) {
+      notify("No new un-applied companies matched ≥ 50%");
       return;
     }
-    const batch = candidates.slice(0, 10).map(({ job, match }) => draftApplicationEmail(job, match));
     setDrafts((prev) => [...batch, ...prev]);
     setTab("queue");
-    notify(`Queued ${batch.length} tailored email drafts for review`);
+    notify(`Queued ${batch.length} unique company drafts`);
   }
 
   function handleParseAndDraft() {
@@ -306,12 +305,18 @@ export default function CopilotPortal() {
                   </div>
 
                   <div className="flex gap-2">
-                    <button
-                      onClick={() => queueDraftForJob(job)}
-                      className="cursor-pointer rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-sky-400"
-                    >
-                      Draft Email
-                    </button>
+                    {hasAlreadyAppliedToCompany(drafts, job.company, job.email) ? (
+                      <span className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-300">
+                        Already Drafted / Applied
+                      </span>
+                    ) : (
+                      <button
+                        onClick={() => queueDraftForJob(job)}
+                        className="cursor-pointer rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-sky-400"
+                      >
+                        Draft Email
+                      </button>
+                    )}
                     {job.url && (
                       <a
                         href={job.url}
