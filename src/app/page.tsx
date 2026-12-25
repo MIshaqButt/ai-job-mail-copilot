@@ -104,6 +104,23 @@ export default function CopilotPortal() {
     notify(`Draft queued for ${job.company}`);
   }
 
+  function autoDraftTopMatches() {
+    const candidates = visibleJobs.filter(
+      ({ job, match }) =>
+        match.score >= 50 &&
+        !drafts.some((d) => d.jobId === job.id) &&
+        !hasAlreadyApplied(drafts, job.email),
+    );
+    if (candidates.length === 0) {
+      notify("No new un-drafted jobs matched ≥ 50%");
+      return;
+    }
+    const batch = candidates.slice(0, 10).map(({ job, match }) => draftApplicationEmail(job, match));
+    setDrafts((prev) => [...batch, ...prev]);
+    setTab("queue");
+    notify(`Queued ${batch.length} tailored email drafts for review`);
+  }
+
   function handleParseAndDraft() {
     if (!pastedText.trim()) return;
     const parsed = parseHiringPost(pastedText, drafts.length + 1);
@@ -248,7 +265,13 @@ export default function CopilotPortal() {
               disabled={loading}
               className="cursor-pointer rounded-lg border border-sky-400/40 bg-sky-500/15 px-4 py-2 text-sm font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
             >
-              {loading ? "Refreshing..." : "Refresh Feed"}
+              {loading ? "Fetching..." : "Auto-Fetch Jobs"}
+            </button>
+            <button
+              onClick={autoDraftTopMatches}
+              className="cursor-pointer rounded-lg bg-emerald-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-emerald-400"
+            >
+              Auto-Draft Matches
             </button>
             <span className="text-xs text-slate-400">
               Source: <strong className="text-slate-200">{feedSource}</strong>
