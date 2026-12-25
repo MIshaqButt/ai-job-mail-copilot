@@ -172,33 +172,33 @@ export default function CopilotPortal() {
   const sentCount = drafts.filter((d) => d.status === "sent").length;
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <main className="mx-auto w-full max-w-6xl overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
       {/* Header */}
-      <header className="mb-8 flex flex-col gap-4 rounded-2xl border border-white/10 bg-slate-900/70 p-6 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300">
+      <header className="mb-6 flex flex-col gap-4 rounded-2xl border border-white/10 bg-slate-900/70 p-4 sm:mb-8 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-300 sm:text-xs">
             100% ToS-Safe · Human-in-the-Loop · Zero Scraping
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+          <h1 className="text-xl font-bold tracking-tight text-white sm:text-3xl">
             AI Job Mail Copilot Portal
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-xs leading-relaxed text-slate-400 sm:text-sm">
             Fresh jobs (≤ {maxDays} days) from public feeds + pasted hiring posts · Match scoring · Ready-to-send email drafts for{" "}
             <span className="text-sky-300">{CANDIDATE_PROFILE.name}</span>
           </p>
         </div>
 
-        <div className="flex gap-3 text-center">
-          <div className="rounded-xl border border-white/10 bg-slate-950/60 px-4 py-2">
-            <div className="text-xl font-bold text-white">{visibleJobs.length}</div>
+        <div className="grid grid-cols-3 gap-2 text-center sm:gap-3 lg:shrink-0">
+          <div className="rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 sm:px-4">
+            <div className="text-lg font-bold text-white sm:text-xl">{visibleJobs.length}</div>
             <div className="text-[11px] text-slate-400">Fresh Jobs</div>
           </div>
-          <div className="rounded-xl border border-white/10 bg-slate-950/60 px-4 py-2">
-            <div className="text-xl font-bold text-amber-300">{queuedCount}</div>
+          <div className="rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 sm:px-4">
+            <div className="text-lg font-bold text-amber-300 sm:text-xl">{queuedCount}</div>
             <div className="text-[11px] text-slate-400">Queued</div>
           </div>
-          <div className="rounded-xl border border-white/10 bg-slate-950/60 px-4 py-2">
-            <div className="text-xl font-bold text-emerald-300">{sentCount}</div>
+          <div className="rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 sm:px-4">
+            <div className="text-lg font-bold text-emerald-300 sm:text-xl">{sentCount}</div>
             <div className="text-[11px] text-slate-400">Sent</div>
           </div>
         </div>
@@ -238,81 +238,85 @@ export default function CopilotPortal() {
       {/* Tab 1: Discover Fresh Jobs */}
       {tab === "discover" && (
         <section className="space-y-4">
-          <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-slate-900/50 p-4 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-slate-900/50 p-3.5 sm:p-4 lg:flex-row lg:flex-wrap lg:items-center">
             <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter by role, company, or skill (e.g. Flutter, NestJS, Python)..."
-              className="flex-1 rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              className="w-full min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none lg:min-w-[240px]"
             />
-            <select
-              value={maxDays}
-              onChange={(e) => {
-                const d = Number(e.target.value);
-                setMaxDays(d);
-                void refreshJobs(d);
-              }}
-              className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-white"
-            >
-              <option value={1}>Last 24 hours</option>
-              <option value={3}>Last 3 days</option>
-              <option value={7}>Last 7 days (1 week)</option>
-              <option value={14}>Last 14 days</option>
-            </select>
-            <button
-              onClick={() => void refreshJobs(maxDays)}
-              disabled={loading}
-              className="cursor-pointer rounded-lg border border-sky-400/40 bg-sky-500/15 px-4 py-2 text-sm font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
-            >
-              {loading ? "Fetching..." : "Auto-Fetch Jobs"}
-            </button>
-            <button
-              onClick={autoDraftTopMatches}
-              className="cursor-pointer rounded-lg bg-emerald-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-emerald-400"
-            >
-              Auto-Draft Matches
-            </button>
-            <span className="text-xs text-slate-400">
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={maxDays}
+                onChange={(e) => {
+                  const d = Number(e.target.value);
+                  setMaxDays(d);
+                  void refreshJobs(d);
+                }}
+                className="flex-1 rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-white sm:flex-none"
+              >
+                <option value={1}>Last 24 hours</option>
+                <option value={3}>Last 3 days</option>
+                <option value={7}>Last 7 days (1 week)</option>
+                <option value={14}>Last 14 days</option>
+              </select>
+              <button
+                onClick={() => void refreshJobs(maxDays)}
+                disabled={loading}
+                className="cursor-pointer whitespace-nowrap rounded-lg border border-sky-400/40 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-50 sm:text-sm"
+              >
+                {loading ? "Fetching..." : "Auto-Fetch Jobs"}
+              </button>
+              <button
+                onClick={autoDraftTopMatches}
+                className="cursor-pointer whitespace-nowrap rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 sm:text-sm"
+              >
+                Auto-Draft Matches
+              </button>
+            </div>
+            <span className="w-full text-[11px] text-slate-400 lg:w-auto lg:text-xs">
               Source: <strong className="text-slate-200">{feedSource}</strong>
             </span>
           </div>
 
-          <div className="grid gap-4">
+          <div className="grid min-w-0 gap-3 sm:gap-4">
             {visibleJobs.map(({ job, match }) => (
               <article
                 key={job.id}
-                className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 transition hover:border-sky-500/35"
+                className="min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-slate-900/60 p-4 transition hover:border-sky-500/35 sm:p-5"
               >
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
+                <div className="flex min-w-0 flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-lg font-bold text-white">{job.title}</h2>
-                      <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
+                      <h2 className="break-words text-base font-bold text-white sm:text-lg">
+                        {job.title}
+                      </h2>
+                      <span className="shrink-0 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
                         {match.score}% match
                       </span>
-                      <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-slate-300">
+                      <span className="shrink-0 rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-slate-300">
                         {job.daysAgo === 0 ? "Today" : `${job.daysAgo}d ago`}
                       </span>
                       {job.email && (
-                        <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-mono text-sky-300">
+                        <span className="max-w-full truncate rounded-full bg-sky-500/15 px-2.5 py-0.5 font-mono text-xs text-sky-300">
                           {job.email}
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 text-sm text-slate-400">
+                    <p className="mt-1 break-words text-xs text-slate-400 sm:text-sm">
                       {job.company} · {job.location}
                     </p>
                   </div>
 
-                  <div className="flex gap-2">
+                  <div className="flex shrink-0 flex-wrap gap-2">
                     {hasAlreadyAppliedToCompany(drafts, job.company, job.email) ? (
-                      <span className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-300">
+                      <span className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-300">
                         Already Drafted / Applied
                       </span>
                     ) : (
                       <button
                         onClick={() => queueDraftForJob(job)}
-                        className="cursor-pointer rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-sky-400"
+                        className="cursor-pointer whitespace-nowrap rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-sky-400"
                       >
                         Draft Email
                       </button>
@@ -322,7 +326,7 @@ export default function CopilotPortal() {
                         href={job.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="rounded-lg border border-white/15 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/5"
+                        className="whitespace-nowrap rounded-lg border border-white/15 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/5"
                       >
                         Open Post ↗
                       </a>
@@ -330,7 +334,9 @@ export default function CopilotPortal() {
                   </div>
                 </div>
 
-                <p className="mt-3 line-clamp-2 text-sm text-slate-300">{job.description}</p>
+                <p className="mt-3 line-clamp-2 break-words text-xs leading-relaxed text-slate-300 sm:text-sm">
+                  {job.description}
+                </p>
 
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {match.matchedSkills.slice(0, 8).map((skill) => (
@@ -392,12 +398,12 @@ export default function CopilotPortal() {
             drafts.map((draft) => (
               <article
                 key={draft.id}
-                className="rounded-2xl border border-white/10 bg-slate-900/60 p-5"
+                className="min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-slate-900/60 p-4 sm:p-5"
               >
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
+                <div className="flex min-w-0 flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-base font-bold text-white">{draft.subject}</h3>
+                      <h3 className="break-words text-sm font-bold text-white sm:text-base">{draft.subject}</h3>
                       <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
                         {draft.score}% match
                       </span>

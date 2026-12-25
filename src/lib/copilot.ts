@@ -202,17 +202,41 @@ export function parseHiringPost(rawText: string, index = 1): JobPosting {
   };
 }
 
-export function scoreJobMatch(job: Pick<JobPosting, "title" | "description">): MatchResult {
-  const haystack = `${job.title} ${job.description}`.toLowerCase();
-  const matchedSkills = CANDIDATE_PROFILE.skills.filter((skill) => haystack.includes(skill));
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
-  const commonExtras = ["kubernetes", "aws", "gcp", "azure", "go", "rust", "java", "django", "vue", "angular"];
-  const missingSkills = commonExtras.filter(
-    (skill) => haystack.includes(skill) && !matchedSkills.includes(skill),
+function matchesWholeSkill(haystack: string, skill: string): boolean {
+  const pattern = new RegExp(`(^|[^a-z0-9])${escapeRegex(skill)}([^a-z0-9]|$)`, "i");
+  return pattern.test(haystack);
+}
+
+export function scoreJobMatch(job: Pick<JobPosting, "title" | "description">): MatchResult {
+  const titleText = job.title.toLowerCase();
+  const haystack = `${job.title} ${job.description}`.toLowerCase();
+  const matchedSkills = CANDIDATE_PROFILE.skills.filter((skill) =>
+    matchesWholeSkill(haystack, skill),
   );
 
-  const rawScore = 40 + matchedSkills.length * 10 - missingSkills.length * 4;
-  const score = Math.max(25, Math.min(99, rawScore));
+  const commonExtras = [
+    "kubernetes",
+    "aws",
+    "gcp",
+    "azure",
+    "go",
+    "rust",
+    "java",
+    "django",
+    "vue",
+    "angular",
+  ];
+  const missingSkills = commonExtras.filter(
+    (skill) => matchesWholeSkill(haystack, skill) && !matchedSkills.includes(skill),
+  );
+
+  const titleBonus = CANDIDATE_PROFILE.skills.some((s) => matchesWholeSkill(titleText, s)) ? 12 : 0;
+  const rawScore = 36 + matchedSkills.length * 9 + titleBonus - missingSkills.length * 4;
+  const score = Math.max(20, Math.min(99, rawScore));
 
   const rankedProjects = [...CANDIDATE_PROFILE.projects]
     .map((proj) => ({

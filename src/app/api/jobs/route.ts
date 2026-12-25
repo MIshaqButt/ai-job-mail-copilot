@@ -35,8 +35,11 @@ interface RemoteOkJob {
   description?: string;
 }
 
-const ROLE_KEYWORDS =
-  /flutter|dart|mobile|react|next\.?js|nest\.?js|node\.?js|typescript|python|fastapi|ai|llm|full.?stack|software|engineer/i;
+const TITLE_KEYWORDS =
+  /\b(flutter|dart|mobile|android|ios|react|next\.?js|nest\.?js|node\.?js|typescript|javascript|python|fastapi|django|full.?stack|frontend|front-end|backend|back-end|software|developer|engineer|ai|ml|llm|devops)\b/i;
+
+const EXCLUDE_TITLE =
+  /\b(sales|marketing|paid social|copywriter|content writer|compliance|legal|hr|recruiter|accountant|finance|designer|video editor|nurse|support)\b/i;
 
 function stripHtml(html: string): string {
   return html
@@ -73,7 +76,7 @@ async function fetchRemotive(now: number, maxDays: number): Promise<JobPosting[]
         description: desc.slice(0, 1400),
       };
     })
-    .filter((j) => j.daysAgo <= maxDays && ROLE_KEYWORDS.test(`${j.title} ${j.description}`));
+    .filter((j) => j.daysAgo <= maxDays && TITLE_KEYWORDS.test(j.title) && !EXCLUDE_TITLE.test(j.title));
 }
 
 async function fetchArbeitnow(now: number, maxDays: number): Promise<JobPosting[]> {
@@ -102,7 +105,7 @@ async function fetchArbeitnow(now: number, maxDays: number): Promise<JobPosting[
         description: desc.slice(0, 1400),
       };
     })
-    .filter((j) => j.daysAgo <= maxDays && ROLE_KEYWORDS.test(`${j.title} ${j.description}`));
+    .filter((j) => j.daysAgo <= maxDays && TITLE_KEYWORDS.test(j.title) && !EXCLUDE_TITLE.test(j.title));
 }
 
 async function fetchRemoteOk(now: number, maxDays: number): Promise<JobPosting[]> {
@@ -132,7 +135,7 @@ async function fetchRemoteOk(now: number, maxDays: number): Promise<JobPosting[]
         description: desc.slice(0, 1400),
       };
     })
-    .filter((j) => j.daysAgo <= maxDays && ROLE_KEYWORDS.test(`${j.title} ${j.description}`));
+    .filter((j) => j.daysAgo <= maxDays && TITLE_KEYWORDS.test(j.title) && !EXCLUDE_TITLE.test(j.title));
 }
 
 export async function GET(request: Request) {

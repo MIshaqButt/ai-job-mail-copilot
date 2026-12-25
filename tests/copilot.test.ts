@@ -69,3 +69,11 @@ test("hasAlreadyAppliedToCompany blocks duplicate company even with different em
   draft.status = "skipped";
   assert.equal(hasAlreadyAppliedToCompany([draft], "NovaPay Ltd.", "careers@novapay.io"), false);
 });
+
+test("scoreJobMatch uses whole-word boundaries (no false ai/rag hits in unrelated words)", () => {
+  const unrelated = scoreJobMatch({
+    title: "Senior Paid Social Manager – Meta Ads",
+    description: "Manage campaigns and übertragen budgets for D2C brands.",
+  });
+  assert.deepEqual(unrelated.matchedSkills, []);
+});
