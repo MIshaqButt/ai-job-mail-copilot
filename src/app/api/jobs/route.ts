@@ -41,11 +41,24 @@ const TITLE_KEYWORDS =
 const EXCLUDE_TITLE =
   /\b(sales|marketing|paid social|copywriter|content writer|compliance|legal|hr|recruiter|accountant|finance|designer|video editor|nurse|support)\b/i;
 
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0?39;|&#x27;|&apos;/gi, "'")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/&amp;/gi, "&");
+}
+
 function stripHtml(html: string): string {
-  return html
+  // Decode once first so double-escaped tags like "&lt;h2&gt;" are removed as HTML
+  const decoded = decodeHtmlEntities(html);
+  const stripped = decoded.replace(/<[^>]+>/g, " ");
+  return decodeHtmlEntities(stripped)
     .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -311,7 +324,6 @@ export async function GET(request: Request) {
     fetchHackerNewsHiring(now, maxDays),
   ]);
 
-  const combined: JobPosting[] = [];
   const activeSources: string[] = [];
   const names = [
     "remotive",
@@ -323,24 +335,37 @@ export async function GET(request: Request) {
     "hackernews",
   ];
 
+  const seen = new Set<string>();
+  const buckets: JobPosting[][] = [];
+
   settled.forEach((result, i) => {
     if (result.status === "fulfilled" && result.value.length > 0) {
-      combined.push(...result.value);
-      activeSources.push(names[i]);
+      const sortedUnique = result.value
+        .filter((j) => {
+          const key = `${j.company.toLowerCase()}::${j.title.toLowerCase()}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .sort((a, b) => a.daysAgo - b.daysAgo);
+
+      if (sortedUnique.length > 0) {
+        buckets.push(sortedUnique);
+        activeSources.push(names[i]);
+      }
     }
   });
 
-  // Deduplicate by company + title
-  const seen = new Set<string>();
-  const deduped = combined
-    .filter((j) => {
-      const key = `${j.company.toLowerCase()}::${j.title.toLowerCase()}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .sort((a, b) => a.daysAgo - b.daysAgo)
-    .slice(0, 40);
+  // Round-robin interleave across active sources so no single board crowds out the top 40
+  const deduped: JobPosting[] = [];
+  const maxLen = buckets.reduce((m, b) => Math.max(m, b.length), 0);
+  for (let idx = 0; idx < maxLen && deduped.length < 40; idx += 1) {
+    for (const bucket of buckets) {
+      if (idx < bucket.length && deduped.length < 40) {
+        deduped.push(bucket[idx]);
+      }
+    }
+  }
 
   if (deduped.length > 0) {
     return NextResponse.json({
